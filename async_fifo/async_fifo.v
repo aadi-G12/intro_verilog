@@ -1,3 +1,5 @@
+`timescale 1ns/1ps
+
 module async_fifo #(
   parameter WIDTH = 8
 ) (
@@ -12,7 +14,7 @@ module async_fifo #(
   //Read side
 
   reg [3:0] rb; //read pointer binary 
-  wire [3:0] rg; //gray
+  reg [3:0] rg; //gray (REGISTERED AT BOTTOM OF MODULE)
   wire [3:0] rnext; //next read pointer
 
   //advance pointer
@@ -24,14 +26,14 @@ module async_fifo #(
       rb <= rnext;
   end
 
-  assign rg = rb ^ (rb >> 1);
+  //assign rg = rb ^ (rb >> 1);
 
   assign data_out = memory[rb[2:0]];
 
   //Write side
 
   reg [3:0] wb; //write pointer binary
-  wire [3:0] wg; //gray
+  reg [3:0] wg; //gray (REGISTERED AT BOTTOM OF MODULE)
   wire [3:0] wnext; //next write pointer
 
   //advance pointer
@@ -47,7 +49,7 @@ module async_fifo #(
     end
   end
 
-  assign wg = wb ^ (wb >> 1);
+  // assign wg = wb ^ (wb >> 1);
 
   //Domain crossing  
 
@@ -76,6 +78,7 @@ module async_fifo #(
   end
 
   //Computing flags
+  //and also registering write/read gray bc XOR has combo delay, other clock may sample before settle
 
   reg fullreg, emptyreg;
   wire [3:0] wnextg, rnextg;
@@ -83,11 +86,23 @@ module async_fifo #(
   assign rnextg = rnext ^ (rnext >> 1);
 
   always @ (posedge rclk or posedge rrst) begin
-    emptyreg <= rrst || rnextg == wp[1];
+    if (rrst) begin
+      emptyreg <= 1'b1;
+      rg <= 4'b0;
+    end else begin
+      emptyreg <= rnextg == wp[1];
+      rg <= rnextg;
+    end
   end
 
   always @ (posedge wclk or posedge wrst) begin
-    fullreg <= ~wrst && ((&(rp[1][3:2] ^ wnextg[3:2])) & (rp[1][1:0] == wnextg[1:0]));
+    if (wrst) begin
+      fullreg <= 1'b0;
+      wg <= 4'b0;
+    end else begin
+      fullreg <= ((&(rp[1][3:2] ^ wnextg[3:2])) & (rp[1][1:0] == wnextg[1:0]));
+      wg <= wnextg;
+    end
   end
 
   assign full = fullreg;
